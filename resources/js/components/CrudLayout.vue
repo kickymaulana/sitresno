@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePage } from "@inertiajs/vue3"
-import { CheckCircle2 } from "@lucide/vue"
+import { AlertCircle, CheckCircle2 } from "@lucide/vue"
 import AppSidebar from "@/components/AppSidebar.vue"
 import ThemeToggle from "@/components/ThemeToggle.vue"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -9,7 +9,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 
 interface SharedPageProps {
   [key: string]: unknown
-  flash?: { status?: string }
+  flash?: { status?: string; error?: string }
 }
 
 defineProps<{
@@ -40,6 +40,11 @@ const page = usePage<SharedPageProps>()
           <CheckCircle2 />
           <AlertTitle>Berhasil</AlertTitle>
           <AlertDescription>{{ page.props.flash.status }}</AlertDescription>
+        </Alert>
+        <Alert v-if="page.props.flash?.error" variant="destructive">
+          <AlertCircle />
+          <AlertTitle>Penghapusan gagal</AlertTitle>
+          <AlertDescription>{{ page.props.flash.error }}</AlertDescription>
         </Alert>
         <slot />
       </main>

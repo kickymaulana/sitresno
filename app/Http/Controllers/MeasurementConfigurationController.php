@@ -83,9 +83,16 @@ class MeasurementConfigurationController extends Controller
 
     public function destroy(MeasurementConfiguration $measurementConfiguration): RedirectResponse
     {
-        if ($measurementConfiguration->formPengukuranItems()->exists()) {
+        $formIds = $measurementConfiguration->formPengukuranItems()
+            ->distinct()
+            ->orderBy('form_pengukuran_id')
+            ->pluck('form_pengukuran_id');
+
+        if ($formIds->isNotEmpty()) {
+            $formNumbers = $formIds->map(fn (int $id): string => "#{$id}")->join(', ');
+
             return to_route('measurement-configurations.index')
-                ->with('error', 'Konfigurasi sudah digunakan pada form pengukuran dan tidak dapat dihapus.');
+                ->with('error', "Konfigurasi tidak dapat dihapus karena masih digunakan Form Pengukuran {$formNumbers}. Hapus form terkait atau ubah konfigurasi yang digunakan terlebih dahulu.");
         }
 
         $measurementConfiguration->delete();

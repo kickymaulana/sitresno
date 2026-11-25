@@ -57,6 +57,7 @@ const form = useForm({
 
 const fieldSearch = ref("")
 const conditionFilter = ref("all")
+const saveSection = ref<HTMLElement | null>(null)
 const visibleFieldIndexes = computed(() => new Set(form.fields.flatMap((field, index) => {
   const matchesSearch = field.parameterName.toLocaleLowerCase().includes(fieldSearch.value.trim().toLocaleLowerCase())
   const matchesCondition = conditionFilter.value === "all" || field.condition === conditionFilter.value
@@ -175,6 +176,10 @@ function error(path: string): string | undefined {
   return form.errors[path]
 }
 
+function scrollToSave(): void {
+  saveSection.value?.scrollIntoView({ behavior: "smooth", block: "center" })
+}
+
 function submit(): void {
   fieldSearch.value = ""
   conditionFilter.value = "all"
@@ -191,6 +196,7 @@ function submit(): void {
 <template>
   <CrudLayout title="Konfigurasi Pengukuran" description="Atur field pengukuran untuk satu kombinasi Customer dan Model/Size.">
     <form class="flex flex-col gap-6" @submit.prevent="submit">
+      <Button type="button" class="fixed right-6 bottom-6 z-50 shadow-lg" @click="scrollToSave">Ke Simpan</Button>
       <Card>
         <CardHeader>
           <CardTitle>Identitas Konfigurasi</CardTitle>
@@ -286,10 +292,10 @@ function submit(): void {
           </div>
           <Button type="button" variant="outline" @click="addField()"><Plus data-icon="inline-start" />Tambah field</Button>
         </CardContent>
-        <CardFooter class="sticky bottom-0 z-20 justify-end gap-3 border-t bg-background py-3">
+        <div ref="saveSection"><CardFooter class="sticky bottom-0 z-20 justify-end gap-3 border-t bg-background py-3">
           <Button variant="outline" as-child><Link :href="route('measurement-configurations.index')">Batal</Link></Button>
           <Button type="submit" :disabled="form.processing"><Save data-icon="inline-start" />{{ form.processing ? "Menyimpan..." : "Simpan konfigurasi" }}</Button>
-        </CardFooter>
+        </CardFooter></div>
       </Card>
     </form>
   </CrudLayout>

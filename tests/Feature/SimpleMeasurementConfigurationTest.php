@@ -124,6 +124,47 @@ class SimpleMeasurementConfigurationTest extends TestCase
         );
     }
 
+    public function test_deleting_configuration_in_use_shows_related_form_numbers(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $user = User::query()->where('nik', 'D260065')->firstOrFail();
+        $customer = Customer::factory()->create();
+        $modelSize = ModelSize::factory()->create();
+        $configuration = MeasurementConfiguration::factory()->create([
+            'customer_id' => $customer->id,
+            'model_size_id' => $modelSize->id,
+        ]);
+        $formPengukuran = FormPengukuran::factory()->create([
+            'master_mould_id' => MasterMould::factory(),
+            'customer_id' => $customer,
+            'model_size_id' => $modelSize,
+        ]);
+        FormPengukuranItem::factory()->create([
+            'form_pengukuran_id' => $formPengukuran,
+            'model_size_id' => $modelSize,
+            'measurement_configuration_id' => $configuration,
+        ]);
+
+        $response = $this->actingAs($user)->delete(route('measurement-configurations.destroy', $configuration));
+
+        $response->assertRedirect(route('measurement-configurations.index'));
+        $response->assertSessionHas('error', "Konfigurasi tidak dapat dihapus karena masih digunakan Form Pengukuran #{$formPengukuran->id}. Hapus form terkait atau ubah konfigurasi yang digunakan terlebih dahulu.");
+        $this->assertDatabaseHas('measurement_configurations', ['id' => $configuration->id]);
+    }
+
+    public function test_unused_configuration_can_be_deleted_with_success_notification(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $user = User::query()->where('nik', 'D260065')->firstOrFail();
+        $configuration = MeasurementConfiguration::factory()->create();
+
+        $response = $this->actingAs($user)->delete(route('measurement-configurations.destroy', $configuration));
+
+        $response->assertRedirect(route('measurement-configurations.index'));
+        $response->assertSessionHas('status', 'Konfigurasi pengukuran berhasil dihapus.');
+        $this->assertDatabaseMissing('measurement_configurations', ['id' => $configuration->id]);
+    }
+
     public function test_removing_a_used_field_deletes_it_and_preserves_the_actual_snapshot(): void
     {
         $this->seed(RolePermissionSeeder::class);
