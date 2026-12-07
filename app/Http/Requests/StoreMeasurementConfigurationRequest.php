@@ -28,6 +28,7 @@ class StoreMeasurementConfigurationRequest extends FormRequest
                     ->ignore($this->configurationToIgnore()),
             ],
             'fields' => ['required', 'array', 'min:1'],
+            'fields.*.id' => ['nullable', 'integer'],
             'fields.*.parameterName' => ['required', 'string', 'max:255'],
             'fields.*.pdfParameterName' => ['nullable', 'string', 'max:255'],
             'fields.*.condition' => ['required', 'string', Rule::exists('measurement_conditions', 'code')->where('is_active', true)],

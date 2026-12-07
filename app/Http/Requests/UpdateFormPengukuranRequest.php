@@ -37,40 +37,24 @@ class UpdateFormPengukuranRequest extends StoreFormPengukuranRequest
                 return;
             }
 
-            $formPengukuran = $this->formPengukuran();
-            $formPengukuran?->load('items.actuals');
-
             foreach ($this->input('items') as $itemIndex => $item) {
-                $existingItem = $formPengukuran?->items->firstWhere('model_size_id', (int) $item['modelSizeId']);
-                $keepsOriginalSnapshot = $formPengukuran?->status !== 'draft'
-                    && $formPengukuran?->customer_id === $this->integer('customerId')
-                    && $existingItem?->measurement_configuration_id !== null;
+                $configuration = MeasurementConfiguration::query()
+                    ->where('customer_id', $this->integer('customerId'))
+                    ->where('model_size_id', $item['modelSizeId'])
+                    ->with('fields')
+                    ->first();
 
-                if ($keepsOriginalSnapshot) {
-                    $allowed = $existingItem->actuals
-                        ->map(fn ($actual): int => $actual->measurement_configuration_field_id ?? -$actual->id)
-                        ->sort()
-                        ->values();
-                } else {
-                    $configuration = MeasurementConfiguration::query()
-                        ->where('customer_id', $this->integer('customerId'))
-                        ->where('model_size_id', $item['modelSizeId'])
-                        ->with('fields')
-                        ->first();
+                if ($configuration === null) {
+                    $validator->errors()->add("items.$itemIndex.modelSizeId", 'Konfigurasi pengukuran untuk Customer dan Model/Size ini belum tersedia.');
 
-                    if ($configuration === null) {
-                        $validator->errors()->add("items.$itemIndex.modelSizeId", 'Konfigurasi pengukuran untuk Customer dan Model/Size ini belum tersedia.');
-
-                        continue;
-                    }
-
-                    $allowed = $configuration->fields->pluck('id')->sort()->values();
+                    continue;
                 }
 
+                $allowed = $configuration->fields->pluck('id')->sort()->values();
                 $submitted = collect($item['actuals'])->pluck('configurationFieldId')->sort()->values();
 
                 if ($submitted->duplicates()->isNotEmpty() || $submitted->all() !== $allowed->all()) {
-                    $validator->errors()->add("items.$itemIndex.actuals", 'Field actual tidak sesuai dengan snapshot konfigurasi form.');
+                    $validator->errors()->add("items.$itemIndex.actuals", 'Field actual tidak sesuai dengan konfigurasi Customer dan Model/Size.');
                 }
             }
         }];

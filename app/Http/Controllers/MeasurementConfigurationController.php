@@ -105,23 +105,28 @@ class MeasurementConfigurationController extends Controller
         $retainedIds = [];
 
         foreach ($fields as $field) {
-            $configurationField = $configuration->fields()->updateOrCreate(
-                [
-                    'parameter_name' => trim((string) $field['parameterName']),
-                    'condition' => $field['condition'],
-                ],
-                [
-                    'pdf_parameter_name' => $field['pdfParameterName'] ?? null,
-                    'expected_value' => $field['expectedValue'] ?? null,
-                    'description' => $field['description'] ?? null,
-                    'sort_order' => $field['sortOrder'],
-                    'is_active' => true,
-                ],
-            );
+            $attributes = [
+                'parameter_name' => trim((string) $field['parameterName']),
+                'condition' => $field['condition'],
+                'pdf_parameter_name' => $field['pdfParameterName'] ?? null,
+                'expected_value' => $field['expectedValue'] ?? null,
+                'description' => $field['description'] ?? null,
+                'sort_order' => $field['sortOrder'],
+                'is_active' => true,
+            ];
+            $configurationField = isset($field['id'])
+                ? $configuration->fields()->findOrFail($field['id'])
+                : $configuration->fields()->make();
+            $configurationField->fill($attributes)->save();
             $retainedIds[] = $configurationField->id;
         }
 
-        $configuration->fields()->whereNotIn('id', $retainedIds)->delete();
+        $removedFields = $configuration->fields()->whereNotIn('id', $retainedIds)->get();
+
+        foreach ($removedFields as $removedField) {
+            $removedField->actuals()->delete();
+            $removedField->delete();
+        }
     }
 
     private function options(): array
@@ -139,20 +144,20 @@ class MeasurementConfigurationController extends Controller
                 'id' => $modelSize->id,
                 'name' => $modelSize->displayName(),
             ]),
-            'measurementConditions' => MeasurementCondition::query()->where('is_active', true)->orderBy('sort_order')->get()->map(fn (MeasurementCondition $condition): array => [
+            'measurementConditions' => MeasurementCondition::query()->where('is_active', true)->get()->sortBy(fn (MeasurementCondition $condition): array => [$condition->displayOrder(), $condition->sort_order, $condition->id])->values()->map(fn (MeasurementCondition $condition): array => [
                 'id' => $condition->id,
                 'code' => $condition->code,
                 'name' => $condition->label,
             ]),
             'copyableConfigurations' => MeasurementConfiguration::query()
-                ->with(['customer', 'modelSize', 'fields' => fn ($query) => $query->orderBy('sort_order')->orderBy('id')])
+                ->with(['customer', 'modelSize', 'fields'])
                 ->latest('id')
                 ->get()
                 ->map(fn (MeasurementConfiguration $configuration): array => [
                     'id' => $configuration->id,
                     'customer' => $configuration->customer->name,
                     'modelSize' => $configuration->modelSize->displayName(),
-                    'fields' => $configuration->fields->map(fn (MeasurementConfigurationField $field): array => [
+                    'fields' => $configuration->fields->sortBy(fn (MeasurementConfigurationField $field): array => $field->displayOrder())->values()->map(fn (MeasurementConfigurationField $field): array => [
                         'id' => $field->id,
                         'parameterName' => $field->parameter_name,
                         'pdfParameterName' => $field->pdf_parameter_name,
@@ -172,7 +177,7 @@ class MeasurementConfigurationController extends Controller
             'areaId' => $configuration->area_id,
             'customerId' => $configuration->customer_id,
             'modelSizeId' => $configuration->model_size_id,
-            'fields' => $configuration->fields->map(fn (MeasurementConfigurationField $field): array => [
+            'fields' => $configuration->fields->sortBy(fn (MeasurementConfigurationField $field): array => $field->displayOrder())->values()->map(fn (MeasurementConfigurationField $field): array => [
                 'id' => $field->id,
                 'parameterName' => $field->parameter_name,
                 'pdfParameterName' => $field->pdf_parameter_name,

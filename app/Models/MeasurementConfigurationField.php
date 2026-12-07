@@ -25,6 +25,18 @@ class MeasurementConfigurationField extends Model
         return $this->hasMany(MeasurementActual::class);
     }
 
+    public function displayOrder(): array
+    {
+        $conditionOrder = match ($this->condition) {
+            'sebelum_cuci' => 1,
+            'sesudah_cuci' => 2,
+            'setelah_bakar' => 3,
+            default => 4,
+        };
+
+        return [$conditionOrder, $this->sort_order, $this->id];
+    }
+
     protected function casts(): array
     {
         return [

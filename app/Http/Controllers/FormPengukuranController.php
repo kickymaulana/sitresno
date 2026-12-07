@@ -9,7 +9,6 @@ use App\Models\Customer;
 use App\Models\FormPengukuran;
 use App\Models\FormPengukuranItem;
 use App\Models\MasterMould;
-use App\Models\MeasurementActual;
 use App\Models\MeasurementCondition;
 use App\Models\MeasurementConfiguration;
 use App\Models\MeasurementConfigurationField;
@@ -94,9 +93,8 @@ class FormPengukuranController extends Controller
     {
         $data = $request->validated();
         DB::transaction(function () use ($data, $formPengukuran): void {
-            $wasDraft = $formPengukuran->status === 'draft';
             $formPengukuran->update($this->formAttributes($data));
-            $this->synchronizeItems($formPengukuran, $data['items'], $wasDraft);
+            $this->synchronizeItems($formPengukuran, $data['items']);
         });
 
         return to_route('form-pengukurans.show', $formPengukuran);
@@ -127,7 +125,7 @@ class FormPengukuranController extends Controller
         ];
     }
 
-    private function synchronizeItems(FormPengukuran $formPengukuran, array $items, bool $wasDraft = true): void
+    private function synchronizeItems(FormPengukuran $formPengukuran, array $items): void
     {
         $modelSizes = ModelSize::query()->whereIn('id', collect($items)->pluck('modelSizeId'))->get()->keyBy('id');
         $configurations = MeasurementConfiguration::query()
@@ -141,9 +139,6 @@ class FormPengukuranController extends Controller
         foreach ($items as $index => $itemData) {
             $modelSize = $modelSizes->get((int) $itemData['modelSizeId']);
             $configuration = $configurations->get($modelSize->id);
-            $existingItem = $formPengukuran->items()->with('actuals')->where('model_size_id', $modelSize->id)->first();
-            $preservesSnapshot = ! $wasDraft
-                && $existingItem?->measurement_configuration_id === $configuration->id;
             $item = $formPengukuran->items()->updateOrCreate(
                 ['model_size_id' => $modelSize->id],
                 [
@@ -154,27 +149,10 @@ class FormPengukuranController extends Controller
                 ],
             );
             $retainedItemIds[] = $item->id;
-
-            if ($preservesSnapshot) {
-                $this->updateSnapshotActualValues($item, $itemData['actuals']);
-            } else {
-                $this->synchronizeActuals($item, $configuration, $itemData['actuals']);
-            }
+            $this->synchronizeActuals($item, $configuration, $itemData['actuals']);
         }
 
         $formPengukuran->items()->whereNotIn('id', $retainedItemIds)->delete();
-    }
-
-    private function updateSnapshotActualValues(FormPengukuranItem $item, array $submittedActuals): void
-    {
-        $actualValues = collect($submittedActuals)->keyBy('configurationFieldId');
-
-        foreach ($item->actuals as $actual) {
-            $fieldId = $actual->measurement_configuration_field_id ?? -$actual->id;
-            $actual->update([
-                'actual' => $actualValues->get($fieldId)['actual'] ?? null,
-            ]);
-        }
     }
 
     private function synchronizeActuals(FormPengukuranItem $item, MeasurementConfiguration $configuration, array $submittedActuals): void
@@ -208,31 +186,6 @@ class FormPengukuranController extends Controller
             ->get()
             ->map(fn (MeasurementConfiguration $configuration): array => $this->transformConfiguration($configuration));
 
-        if ($formPengukuran !== null) {
-            foreach ($formPengukuran->items as $item) {
-                if ($item->measurement_configuration_id === null || $formPengukuran->status === 'draft') {
-                    continue;
-                }
-
-                $configurations = $configurations
-                    ->reject(fn (array $configuration): bool => $configuration['customerId'] === $formPengukuran->customer_id && $configuration['modelSizeId'] === $item->model_size_id)
-                    ->push([
-                        'id' => $item->measurement_configuration_id,
-                        'customerId' => $formPengukuran->customer_id,
-                        'modelSizeId' => $item->model_size_id,
-                        'fields' => $item->actuals->map(fn (MeasurementActual $actual): array => [
-                            'id' => $actual->measurement_configuration_field_id ?? -$actual->id,
-                            'condition' => $actual->condition,
-                            'expectedValue' => $actual->specification,
-                            'description' => $actual->parameter_description,
-                            'sortOrder' => $actual->parameter_sort_order,
-                            'label' => $actual->parameter_label,
-                            'isStarred' => $actual->parameter_is_starred,
-                        ])->values(),
-                    ]);
-            }
-        }
-
         return [
             'areas' => Area::query()->orderBy('name')->get()->map(fn (Area $area): array => ['id' => $area->id, 'name' => $area->name]),
             'masterMoulds' => MasterMould::query()->orderBy('code')->get()->map(fn (MasterMould $masterMould): array => ['id' => $masterMould->id, 'name' => $masterMould->code]),
@@ -250,8 +203,9 @@ class FormPengukuranController extends Controller
     {
         return MeasurementCondition::query()
             ->where('is_active', true)
-            ->orderBy('sort_order')
             ->get()
+            ->sortBy(fn (MeasurementCondition $condition): array => [$condition->displayOrder(), $condition->sort_order, $condition->id])
+            ->values()
             ->map(fn (MeasurementCondition $condition): array => [
                 'id' => $condition->id,
                 'code' => $condition->code,
@@ -266,7 +220,7 @@ class FormPengukuranController extends Controller
             'id' => $configuration->id,
             'customerId' => $configuration->customer_id,
             'modelSizeId' => $configuration->model_size_id,
-            'fields' => $configuration->fields->map(fn (MeasurementConfigurationField $field): array => [
+            'fields' => $configuration->fields->sortBy(fn (MeasurementConfigurationField $field): array => $field->displayOrder())->values()->map(fn (MeasurementConfigurationField $field): array => [
                 'id' => $field->id,
                 'condition' => $field->condition,
                 'expectedValue' => $field->expected_value,
@@ -302,18 +256,18 @@ class FormPengukuranController extends Controller
         ];
 
         if ($withItems) {
-            $data['items'] = $formPengukuran->items->map(fn (FormPengukuranItem $item): array => $this->transformItem($item, $formPengukuran->status === 'draft'))->values();
+            $data['items'] = $formPengukuran->items->map(fn (FormPengukuranItem $item): array => $this->transformItem($item))->values();
         }
 
         return $data;
     }
 
-    private function transformItem(FormPengukuranItem $item, bool $useLatestConfiguration = false): array
+    private function transformItem(FormPengukuranItem $item): array
     {
         $actuals = $item->actuals->keyBy('measurement_configuration_field_id');
-        $fields = $useLatestConfiguration
-            ? $item->measurementConfiguration?->fields ?? collect()
-            : collect();
+        $fields = ($item->measurementConfiguration?->fields ?? collect())
+            ->sortBy(fn (MeasurementConfigurationField $field): array => $field->displayOrder())
+            ->values();
 
         return [
             'id' => $item->id,
@@ -321,20 +275,17 @@ class FormPengukuranController extends Controller
             'modelSize' => ['id' => $item->model_size_id, 'name' => $item->model_size_name],
             'measurementConfigurationId' => $item->measurement_configuration_id,
             'remarks' => $item->remarks,
-            'actuals' => ($useLatestConfiguration ? $fields : $item->actuals)->map(function (MeasurementConfigurationField|MeasurementActual $measurement) use ($actuals, $useLatestConfiguration): array {
-                $fieldId = $useLatestConfiguration ? $measurement->id : ($measurement->measurement_configuration_field_id ?? -$measurement->id);
-                $actual = $useLatestConfiguration ? $actuals->get($fieldId) : $measurement;
-
+            'actuals' => $fields->map(function (MeasurementConfigurationField $field) use ($actuals): array {
                 return [
-                    'configurationFieldId' => $fieldId,
-                    'condition' => $useLatestConfiguration ? $measurement->condition : $measurement->condition,
-                    'specification' => $useLatestConfiguration ? $measurement->expected_value : $measurement->specification,
-                    'actual' => $actual?->actual,
-                    'label' => $useLatestConfiguration ? $measurement->parameter_name : $measurement->parameter_label,
-                    'pdfParameterName' => $useLatestConfiguration && $measurement instanceof MeasurementConfigurationField ? $measurement->pdf_parameter_name : null,
-                    'description' => $useLatestConfiguration ? $measurement->description : $measurement->parameter_description,
-                    'sortOrder' => $useLatestConfiguration ? $measurement->sort_order : $measurement->parameter_sort_order,
-                    'isStarred' => $useLatestConfiguration ? false : $measurement->parameter_is_starred,
+                    'configurationFieldId' => $field->id,
+                    'condition' => $field->condition,
+                    'specification' => $field->expected_value,
+                    'actual' => $actuals->get($field->id)?->actual,
+                    'label' => $field->parameter_name,
+                    'pdfParameterName' => $field->pdf_parameter_name,
+                    'description' => $field->description,
+                    'sortOrder' => $field->sort_order,
+                    'isStarred' => false,
                 ];
             })->values(),
         ];

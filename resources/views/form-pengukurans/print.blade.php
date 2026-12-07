@@ -44,18 +44,17 @@
     </div>
 
     @foreach ($formPengukuran->items as $item)
+        @php($actualsByField = $item->actuals->keyBy('measurement_configuration_field_id'))
         <section class="item">
             <h2>{{ $item->model_size_name }}</h2>
             @if ($item->remarks)
                 <p><strong>Catatan:</strong> {{ $item->remarks }}</p>
             @endif
             <div class="condition-grid">
-                @foreach ([
-                    'sebelum_cuci' => 'Sebelum Cuci',
-                    'sesudah_cuci' => 'Sesudah Cuci',
-                    'setelah_bakar' => 'Setelah Bakar',
-                ] as $conditionCode => $conditionLabel)
-                    @php($conditionActuals = $item->actuals->where('condition', $conditionCode))
+                @foreach ($measurementConditions as $condition)
+                    @php($conditionCode = $condition->code)
+                    @php($conditionLabel = $condition->label)
+                    @php($conditionFields = $item->measurementConfiguration?->fields->where('condition', $conditionCode) ?? collect())
                     <div class="condition-column">
                         <h3 class="condition-title">{{ $conditionLabel }}</h3>
                         <table>
@@ -69,13 +68,14 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse ($conditionActuals as $actual)
+                                @forelse ($conditionFields as $field)
+                                    @php($actual = $actualsByField->get($field->id))
                                     <tr>
-                                        <td>{{ $actual->parameter_label }}</td>
+                                        <td>{{ $field->parameter_name }}</td>
                                         @if ($conditionCode === 'setelah_bakar')
-                                            <td class="number">{{ $formatMeasurement($actual->specification) }}</td>
+                                            <td class="number">{{ $formatMeasurement($field->expected_value) }}</td>
                                         @endif
-                                        <td class="number">{{ $formatMeasurement($actual->actual) }}</td>
+                                        <td class="number">{{ $formatMeasurement($actual?->actual) }}</td>
                                     </tr>
                                 @empty
                                     <tr>

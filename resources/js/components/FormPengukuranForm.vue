@@ -53,7 +53,7 @@ const selectedConfiguration = computed(() => props.measurementConfigurations.fin
   configuration.customerId === form.customerId && configuration.modelSizeId === form.items[0].modelSizeId
 )))
 
-const selectedFields = computed(() => selectedConfiguration.value?.fields ?? [])
+const selectedFields = computed(() => [...(selectedConfiguration.value?.fields ?? [])].sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id))
 const groupedFields = computed(() => props.measurementConditions.map(condition => ({
   condition: condition.code,
   label: condition.name,
@@ -275,7 +275,7 @@ function submit(): void {
       </Card>
 
       <Button type="button" class="fixed right-6 bottom-6 z-50 shadow-lg" @click="scrollToSave">Ke Simpan</Button>
-      <div ref="saveSection"><Card><CardHeader><CardTitle>Simpan Form</CardTitle><CardDescription>Konfigurasi admin akan disalin sebagai snapshot pada actual yang tersimpan.</CardDescription></CardHeader><CardContent v-if="form.errors.items" class="text-sm text-destructive">{{ form.errors.items }}</CardContent><CardFooter class="justify-end gap-3"><Button variant="outline" as-child><Link :href="route('form-pengukurans.index')">Batal</Link></Button><Button type="submit" :disabled="form.processing || !selectedConfiguration"><Save data-icon="inline-start" />{{ form.processing ? 'Menyimpan...' : 'Simpan form' }}</Button></CardFooter></Card></div>
+      <div ref="saveSection"><Card><CardHeader><CardTitle>Simpan Form</CardTitle><CardDescription>Field form selalu mengikuti konfigurasi admin terbaru. Nilai actual dipertahankan berdasarkan ID field.</CardDescription></CardHeader><CardContent v-if="form.errors.items" class="text-sm text-destructive">{{ form.errors.items }}</CardContent><CardFooter class="justify-end gap-3"><Button variant="outline" as-child><Link :href="route('form-pengukurans.index')">Batal</Link></Button><Button type="submit" :disabled="form.processing || !selectedConfiguration"><Save data-icon="inline-start" />{{ form.processing ? 'Menyimpan...' : 'Simpan form' }}</Button></CardFooter></Card></div>
     </form>
   </CrudLayout>
 </template>

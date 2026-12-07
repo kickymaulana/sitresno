@@ -58,11 +58,21 @@ const form = useForm({
 const fieldSearch = ref("")
 const conditionFilter = ref("all")
 const saveSection = ref<HTMLElement | null>(null)
-const visibleFieldIndexes = computed(() => new Set(form.fields.flatMap((field, index) => {
+const orderedFieldIndexes = computed(() => form.fields
+  .map((field, index) => ({ field, index }))
+  .sort((left, right) => {
+    const leftConditionOrder = props.measurementConditions.findIndex(condition => condition.code === left.field.condition)
+    const rightConditionOrder = props.measurementConditions.findIndex(condition => condition.code === right.field.condition)
+
+    return leftConditionOrder - rightConditionOrder || left.field.sortOrder - right.field.sortOrder || (left.field.id ?? left.index) - (right.field.id ?? right.index)
+  })
+  .map(({ index }) => index))
+const visibleFieldIndexes = computed(() => new Set(orderedFieldIndexes.value.filter(index => {
+  const field = form.fields[index]
   const matchesSearch = field.parameterName.toLocaleLowerCase().includes(fieldSearch.value.trim().toLocaleLowerCase())
   const matchesCondition = conditionFilter.value === "all" || field.condition === conditionFilter.value
 
-  return matchesSearch && matchesCondition ? [index] : []
+  return matchesSearch && matchesCondition
 })))
 
 const selectedCopyId = ref<number | null>(null)
@@ -276,13 +286,13 @@ function submit(): void {
               <caption class="sr-only">Konfigurasi field pengukuran</caption>
               <thead class="sticky top-0 z-10 bg-muted"><tr class="border-b text-left"><th scope="col" class="w-20 p-2">Urutan</th><th scope="col" class="min-w-44 p-2">Parameter</th><th scope="col" class="min-w-44 p-2">Tahap</th><th scope="col" class="min-w-32 p-2">Nilai harapan</th><th scope="col" class="min-w-40 p-2">Nama PDF</th><th scope="col" class="min-w-40 p-2">Keterangan</th><th scope="col" class="p-2">Aksi</th></tr></thead>
               <tbody>
-                <tr v-for="(field, index) in form.fields" v-show="visibleFieldIndexes.has(index)" :key="field.id ?? `new-${index}`" class="border-b align-top last:border-0 hover:bg-muted/30" :class="duplicateMessage(index) ? 'bg-destructive/10' : undefined">
-                  <td class="p-2"><Input v-model.number="field.sortOrder" type="number" min="1" class="h-8 w-16" :aria-label="`Urutan Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.sortOrder`))" /><FieldError :errors="[error(`fields.${index}.sortOrder`)]" /></td>
-                  <td class="p-2"><Input v-model="field.parameterName" class="h-8" :aria-label="`Parameter Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.parameterName`) || duplicateMessage(index))" /><FieldError :errors="[error(`fields.${index}.parameterName`) ?? duplicateMessage(index)]" /></td>
-                  <td class="p-2"><Select v-model="field.condition"><SelectTrigger class="h-8 w-full" :aria-label="`Tahap Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.condition`) || duplicateMessage(index))"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem v-for="condition in measurementConditions" :key="condition.id" :value="condition.code">{{ condition.name }}</SelectItem></SelectGroup></SelectContent></Select><FieldError :errors="[error(`fields.${index}.condition`) ?? duplicateMessage(index)]" /></td>
-                  <td class="p-2"><Input v-model="field.expectedValue as string" type="text" class="h-8" :aria-label="`Nilai harapan Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.expectedValue`))" /><FieldError :errors="[error(`fields.${index}.expectedValue`)]" /></td>
-                  <td class="p-2"><Input v-if="field.condition === 'setelah_bakar'" v-model="field.pdfParameterName as string" class="h-8" :aria-label="`Nama PDF Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.pdfParameterName`))" /><span v-else class="text-muted-foreground">—</span><FieldError :errors="[error(`fields.${index}.pdfParameterName`)]" /></td>
-                  <td class="p-2"><Input v-model="field.description" class="h-8" :aria-label="`Keterangan Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.description`))" /><FieldError :errors="[error(`fields.${index}.description`)]" /></td>
+                <tr v-for="index in orderedFieldIndexes" v-show="visibleFieldIndexes.has(index)" :key="form.fields[index].id ?? `new-${index}`" class="border-b align-top last:border-0 hover:bg-muted/30" :class="duplicateMessage(index) ? 'bg-destructive/10' : undefined">
+                  <td class="p-2"><Input v-model.number="form.fields[index].sortOrder" type="number" min="1" class="h-8 w-16" :aria-label="`Urutan Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.sortOrder`))" /><FieldError :errors="[error(`fields.${index}.sortOrder`)]" /></td>
+                  <td class="p-2"><Input v-model="form.fields[index].parameterName" class="h-8" :aria-label="`Parameter Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.parameterName`) || duplicateMessage(index))" /><FieldError :errors="[error(`fields.${index}.parameterName`) ?? duplicateMessage(index)]" /></td>
+                  <td class="p-2"><Select v-model="form.fields[index].condition"><SelectTrigger class="h-8 w-full" :aria-label="`Tahap Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.condition`) || duplicateMessage(index))"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem v-for="condition in measurementConditions" :key="condition.id" :value="condition.code">{{ condition.name }}</SelectItem></SelectGroup></SelectContent></Select><FieldError :errors="[error(`fields.${index}.condition`) ?? duplicateMessage(index)]" /></td>
+                  <td class="p-2"><Input v-model="form.fields[index].expectedValue as string" type="text" class="h-8" :aria-label="`Nilai harapan Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.expectedValue`))" /><FieldError :errors="[error(`fields.${index}.expectedValue`)]" /></td>
+                  <td class="p-2"><Input v-if="form.fields[index].condition === 'setelah_bakar'" v-model="form.fields[index].pdfParameterName as string" class="h-8" :aria-label="`Nama PDF Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.pdfParameterName`))" /><span v-else class="text-muted-foreground">—</span><FieldError :errors="[error(`fields.${index}.pdfParameterName`)]" /></td>
+                  <td class="p-2"><Input v-model="form.fields[index].description" class="h-8" :aria-label="`Keterangan Field ${index + 1}`" :aria-invalid="Boolean(error(`fields.${index}.description`))" /><FieldError :errors="[error(`fields.${index}.description`)]" /></td>
 
                   <td class="p-2"><div class="flex gap-1"><Button type="button" variant="outline" size="sm" :aria-label="`Tambah setelah Field ${index + 1}`" :title="`Tambah setelah Field ${index + 1}`" @click="addField(index)"><Plus class="size-4" /></Button><Button type="button" variant="outline" size="sm" :disabled="form.fields.length === 1" :aria-label="`Hapus Field ${index + 1}`" :title="`Hapus Field ${index + 1}`" @click="removeField(index)"><Trash2 class="size-4" /></Button></div></td>
                 </tr>

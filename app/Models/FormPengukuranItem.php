@@ -32,6 +32,9 @@ class FormPengukuranItem extends Model
 
     public function actuals(): HasMany
     {
-        return $this->hasMany(MeasurementActual::class)->orderBy('condition')->orderBy('parameter_sort_order');
+        return $this->hasMany(MeasurementActual::class)
+            ->orderByRaw("CASE `condition` WHEN 'sebelum_cuci' THEN 1 WHEN 'sesudah_cuci' THEN 2 WHEN 'setelah_bakar' THEN 3 ELSE 4 END")
+            ->orderBy('parameter_sort_order')
+            ->orderBy('id');
     }
 }

@@ -165,7 +165,7 @@ class SimpleMeasurementConfigurationTest extends TestCase
         $this->assertDatabaseMissing('measurement_configurations', ['id' => $configuration->id]);
     }
 
-    public function test_removing_a_used_field_deletes_it_and_preserves_the_actual_snapshot(): void
+    public function test_removing_a_used_field_permanently_deletes_its_actual(): void
     {
         $this->seed(RolePermissionSeeder::class);
         $user = User::query()->where('nik', 'D260065')->firstOrFail();
@@ -214,6 +214,7 @@ class SimpleMeasurementConfigurationTest extends TestCase
             'customerId' => $customer->id,
             'modelSizeId' => $modelSize->id,
             'fields' => [[
+                'id' => $retainedField->id,
                 'parameterName' => $retainedField->parameter_name,
                 'condition' => $retainedField->condition,
                 'expectedValue' => (string) $retainedField->expected_value,
@@ -225,12 +226,6 @@ class SimpleMeasurementConfigurationTest extends TestCase
         $response->assertSessionHasNoErrors();
         $response->assertRedirect(route('measurement-configurations.index'));
         $this->assertDatabaseMissing('measurement_configuration_fields', ['id' => $removedField->id]);
-        $this->assertDatabaseHas('measurement_actuals', [
-            'id' => $actual->id,
-            'measurement_configuration_field_id' => null,
-            'actual' => 21,
-            'parameter_label' => 'W',
-            'parameter_description' => 'Snapshot lama',
-        ]);
+        $this->assertDatabaseMissing('measurement_actuals', ['id' => $actual->id]);
     }
 }

@@ -13,6 +13,16 @@ class MeasurementCondition extends Model
     /** @use HasFactory<MeasurementConditionFactory> */
     use HasFactory;
 
+    public function displayOrder(): int
+    {
+        return match ($this->code) {
+            'sebelum_cuci' => 1,
+            'sesudah_cuci' => 2,
+            'setelah_bakar' => 3,
+            default => 4,
+        };
+    }
+
     protected function casts(): array
     {
         return [
